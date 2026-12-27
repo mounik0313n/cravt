@@ -51,6 +51,9 @@ def temp_setup_database():
     This is a temporary, one-time-use endpoint to initialize
     your roles and create the admin user on Render.
     """
+    # Unauthenticated endpoint: only available in debug mode or when ALLOW_DB_SETUP=1 is set explicitly.
+    if not (app.config.get('DEBUG') or os.environ.get('ALLOW_DB_SETUP') == '1'):
+        return jsonify({"status": "error", "message": "Not found"}), 404
     print("--- [TEMP SETUP] STARTING DATABASE INITIALIZATION ---")
     try:
         # Pass the actual app object to the function
@@ -58,7 +61,7 @@ def temp_setup_database():
         print("--- [TEMP SETUP] DATABASE INITIALIZATION COMPLETE ---")
         return jsonify({
             "status": "success",
-            "message": "Database setup complete! Check Render logs for details. You can now log in with admin@crav.com / admin123"
+            "message": "Database setup complete! Check Render logs for details. Log in with the admin credentials set in DEFAULT_ADMIN_EMAIL / DEFAULT_ADMIN_PASS."
         }), 200
     except Exception as e:
         error_message = f"Error during temp setup: {str(e)}"
@@ -937,10 +940,8 @@ def verify_razorpay_payment():
 
     # For development mode with mock orders, skip signature verification
     key_secret = app.config.get('RAZORPAY_KEY_SECRET')
-    if razorpay_order_id.startswith('order_'):
-        # This is a mock order, accept it as-is
-        print(f"Development mode: Accepting mock payment for order {order_id}")
-    elif key_secret:
+    if key_secret:
+        # Razorpay order ids also start with 'order_', so the signature is always checked when a secret is set.
         # Verify signature: HMAC_SHA256(order_id|payment_id, key_secret)
         payload = f"{razorpay_order_id}|{razorpay_payment_id}".encode()
         secret = key_secret.encode()
@@ -948,6 +949,11 @@ def verify_razorpay_payment():
 
         if not hmac.compare_digest(generated_sig, razorpay_signature):
             return jsonify({'message': 'Invalid payment signature'}), 400
+    elif app.config.get('DEBUG'):
+        # Local development without Razorpay keys: accept the mock order created by /api/payments/create
+        print(f"Development mode: Accepting mock payment for order {order_id}")
+    else:
+        return jsonify({'message': 'Payments are not configured on this server'}), 503
 
     # Mark payment success
     order.razorpay_payment_id = razorpay_payment_id

@@ -1,320 +1,97 @@
-# Foodle - Multi-Vendor Food Delivery Platform
+# Crav (cravt) – multi-restaurant food ordering platform
 
-**Status:** ✅ **PRODUCTION READY**
+A Flask REST API plus a Vue 2 single-page app for ordering food from several restaurants, with separate
+customer, restaurant-owner and admin portals. This copy adds Firebase sign-in and Render deployment config.
 
-A complete food delivery platform with Google Firebase authentication, Razorpay payments, and real-time order management.
+> **Related repository.** [`crav`](https://github.com/mounik0313n/crav) is a sibling copy of the same project
+> (same starting upload, then developed separately with Google Identity Services sign-in instead of Firebase).
+> The two have diverged; neither is a strict superset of the other.
 
----
+## Why
 
-## 🎯 Quick Links
+A campus/food-court style ordering flow: customers order ahead for dine-in, takeaway or delivery,
+pay online, and collect with an OTP; restaurants manage menus, time slots and an order queue;
+an admin verifies restaurants and moderates the platform.
 
-| Resource | Link |
-|----------|------|
-| **Quick Start Guide** | [`QUICK_START.md`](./QUICK_START.md) |
-| **Deployment Guide** | [`DEPLOYMENT_GUIDE.md`](./DEPLOYMENT_GUIDE.md) |
-| **Deployment Checklist** | [`DEPLOYMENT_CHECKLIST.md`](./DEPLOYMENT_CHECKLIST.md) |
-| **Optimization Report** | [`OPTIMIZATION_REPORT.md`](./OPTIMIZATION_REPORT.md) |
-| **Final Delivery Summary** | [`FINAL_DELIVERY_SUMMARY.md`](./FINAL_DELIVERY_SUMMARY.md) |
-| **Firebase Project** | `crav-3b509` |
-| **GitHub Repository** | https://github.com/mounik0313n/cravt |
+## Features that exist in the code
 
----
+**Customers** (`frontend/pages/customer`, `backend/routes.py`)
+- Email/password registration and login (Flask-Security token auth), plus Google sign-in through Firebase Auth
+  (`/api/auth/firebase` verifies the Firebase ID token with `firebase-admin`).
+- Browse featured and nearby restaurants (address geocoding through OpenStreetMap Nominatim), view menus and reviews.
+- Cart, checkout with order type (dine-in with table number, takeaway, delivery address), optional scheduled time slot.
+- Coupons, reward points, favourites, order history, order detail with a pickup OTP / QR payload.
+- Online payment with Razorpay Checkout (order creation, signature verification, webhook). Without Razorpay keys
+  in debug mode, a mock order is accepted so the flow can be tested locally.
+- Reviews after an order.
 
-## ✨ Features
+**Restaurant owners** (`frontend/pages/restaurant`)
+- Registration (admin must verify), dashboard, analytics, profile and fee settings.
+- Menu and category management, Excel bulk upload of menu items, item availability toggle, image upload.
+- Order queue with accept/reject, status updates, OTP verification at pickup, time-slot management, promotions/coupons.
 
-### For Customers
-- 🔐 One-click Google sign-in/sign-up
-- 🍽️ Browse restaurants and menus
-- 🛒 Shopping cart
-- 💳 Razorpay payment integration
-- 🍽️ Dine-in and pickup options
-- ⏰ Time slot scheduling
-- 🎫 Coupon support
-- 📱 Order history & tracking
-- ⭐ Reviews and ratings
+**Admins** (`frontend/pages/admin`)
+- Dashboard and reports, restaurant verify/block/unblock/delete, user block/unblock,
+  order list and refunds, review moderation, coupon management, Excel exports (users, restaurants, orders).
 
-### For Restaurants
-- 📊 Sales analytics dashboard
-- 🍜 Menu management
-- 📋 Order queue
-- ⏰ Time slot configuration
-- 📈 Promotions
-- 📝 Reports
+**Platform**
+- Flask-Caching (simple cache, or Redis when `REDIS_URL` is set), gzip via Flask-Compress, WhiteNoise static files.
+- PWA manifest and service worker (installable on mobile; see `docs/PWA_SETUP.md`).
+- Alembic migrations in `migrations/`, plus one-off `migrate_*.py` scripts.
 
-### For Admins
-- 👥 User management
-- 🏪 Restaurant management
-- 📦 Order oversight
-- 💬 Review moderation
-- 🎫 Coupon management
-- 📊 Analytics
+## Stack
 
----
+Python 3, Flask 3, Flask-Security-Too, Flask-RESTful, Flask-JWT-Extended, SQLAlchemy 2 / Flask-Migrate,
+SQLite locally or PostgreSQL in production, Firebase Admin SDK, Razorpay SDK, openpyxl, Gunicorn.
+Frontend: Vue 2.7, Vue Router 3, Vuex 3 and Bootstrap 4 from CDNs (no build step), Firebase JS SDK.
 
-## 🚀 Quick Start
-
-### Local Development
+## Run locally
 
 ```bash
-# 1. Clone repository
 git clone https://github.com/mounik0313n/cravt.git
 cd cravt
-
-# 2. Create virtual environment (Windows)
 python -m venv venv
-venv\Scripts\activate
-
-# 3. Install dependencies
+# Windows: venv\Scripts\activate    macOS/Linux: source venv/bin/activate
 pip install -r requirements.txt
-
-# 4. Set environment variables
-$env:FLASK_APP = 'app.py'
-$env:FLASK_ENV = 'development'
-$env:SECRET_KEY = 'your-secret-key'
-
-# 5. Create database
-python -m flask db upgrade
-
-# 6. Run server
-python -m flask run
+cp .env.example .env        # fill in what you need; everything is optional for a local run
+python app.py               # http://localhost:10000
 ```
 
-Visit: `http://localhost:5000`
+To create the tables and seed roles plus three demo users (admin, owner, customer), open
+`http://localhost:10000/api/admin/run-db-setup` once while running in debug mode; the demo passwords come from the
+`DEFAULT_*_PASS` variables in `.env` (set your own). `python init_db.py` creates the tables and roles only.
 
-### Production Deployment
+Google sign-in needs a Firebase project: set `FIREBASE_FRONTEND_CONFIG_JSON` and a service account
+(`FIREBASE_SERVICE_ACCOUNT_JSON` or `FIREBASE_SERVICE_ACCOUNT_FILE`). Razorpay test mode needs
+`RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET` from your own Razorpay dashboard.
 
-See [`QUICK_START.md`](./QUICK_START.md) for 5-minute deployment instructions.
+Deployment notes for Render and Firebase Hosting are in `docs/DEPLOYMENT_GUIDE.md`, `render.yaml` and `firebase.json`.
+The `/api/admin/run-db-setup` seeding endpoint only works in debug mode or with `ALLOW_DB_SETUP=1`; unset it after use.
 
-For detailed setup: [`DEPLOYMENT_GUIDE.md`](./DEPLOYMENT_GUIDE.md)
-
----
-
-## 🏗️ Architecture
-
-### Backend
-- **Framework:** Flask 3.0.3
-- **Database:** PostgreSQL (production), SQLite (dev)
-- **Auth:** Firebase OAuth2 + JWT
-- **Payments:** Razorpay
-- **Hosting:** Render, Fly.io, or Heroku
-
-### Frontend
-- **Framework:** Vue.js (vanilla)
-- **Hosting:** Firebase Hosting
-- **Auth:** Firebase SDKs (dynamically loaded)
-- **State Management:** Vuex
-
-### Infrastructure
-```
-┌─────────────────────────────────────────────┐
-│         Firebase Hosting                    │
-│  (Vue.js SPA at crav-3b509.web.app)        │
-└────────────────┬────────────────────────────┘
-                 │ (HTTPS/REST API)
-┌────────────────▼────────────────────────────┐
-│          Render/Fly.io                      │
-│  (Flask Backend + Gunicorn)                 │
-└────────────────┬────────────────────────────┘
-                 │ (SQL)
-┌────────────────▼────────────────────────────┐
-│        PostgreSQL Database                  │
-│  (User, Orders, Restaurants, Menu Items)   │
-└─────────────────────────────────────────────┘
-```
-
----
-
-## 🔐 Authentication
-
-### Google Firebase OAuth2
-1. User clicks "Sign in with Google"
-2. Firebase SDK handles Google popup
-3. Frontend exchanges ID token with backend
-4. Backend verifies token and creates local user
-5. User receives JWT token for app access
-
-### Password Security
-- Bcrypt hashing (Flask-Security-Too)
-- JWT tokens with expiration
-- HTTPS enforced (production)
-
----
-
-## 💳 Payments (Razorpay)
-
-1. User places order → Backend creates Razorpay order
-2. Frontend opens Razorpay payment modal
-3. User enters payment details
-4. Backend verifies payment signature
-5. Order status updated on success
-
-**Test Credentials Available:**
-```
-Card: 4111 1111 1111 1111
-Expiry: 12/25
-CVV: 123
-```
-
----
-
-## 📁 Project Structure
+## Project structure
 
 ```
-foodle/
-├── app.py (Flask entry point)
-├── requirements.txt (dependencies)
-├── QUICK_START.md ⭐
-├── DEPLOYMENT_GUIDE.md ⭐
-├── DEPLOYMENT_CHECKLIST.md ⭐
-├── OPTIMIZATION_REPORT.md ⭐
-├── FINAL_DELIVERY_SUMMARY.md ⭐
-├── .firebaserc (Firebase config)
-├── firebase.json (Hosting config)
-│
-├── backend/
-│   ├── config.py (Flask config)
-│   ├── models.py (Database schema)
-│   ├── routes.py (API endpoints)
-│   ├── extensions.py (Plugins)
-│   └── security.py (Auth helpers)
-│
-├── frontend/
-│   ├── index.html (Entry point)
-│   ├── pages/ (Page components)
-│   ├── components/ (Reusable components)
-│   └── utils/ (Store, Router, API)
-│
-├── migrations/ (Database migrations)
-└── instance/ (Runtime data)
+app.py                     app factory, health check, SPA catch-all
+backend/config.py          configuration (all secrets from environment variables)
+backend/models.py          SQLAlchemy models: users/roles, restaurants, menu, orders, coupons, reviews, rewards, time slots
+backend/routes.py          almost all REST endpoints (about 70 routes in one file)
+backend/resources.py       Flask-RESTful resources
+backend/firebase_admin_init.py
+frontend/                  Vue 2 SPA: pages/{customer,restaurant,admin}, components, utils (router, store, apiService)
+migrations/                Alembic migrations
+docs/                      deployment and PWA notes
 ```
 
----
+## Status and limitations
 
-## 🔧 Configuration
+- Student team project; it has not been load-tested or security-audited, and there are no automated tests.
+- `backend/routes.py` is a single 2,500-line file and would benefit from blueprints and a service layer.
+- CORS defaults to `*` unless `FRONTEND_ORIGIN` is set; CSRF protection is disabled for the token API.
+- Delivery is only an order type with an address; there is no rider assignment or live tracking.
+- Earlier commits contained a `.env` file, a SQLite database with user records and a hard-coded Razorpay test key.
+  These have been removed from the working tree, but they remain in git history, so any such keys must be rotated.
 
-### Environment Variables
+## Contributors
 
-**Backend (Production):**
-```bash
-FLASK_ENV=production
-SECRET_KEY=<strong-random-key>
-DATABASE_URL=postgresql://user:pass@host/foodle
-FIREBASE_FRONTEND_CONFIG_JSON={"apiKey":"...","projectId":"crav-3b509",...}
-FIREBASE_SERVICE_ACCOUNT_FILE=/path/to/serviceAccount.json
-RAZORPAY_KEY_ID=<key>
-RAZORPAY_KEY_SECRET=<secret>
-FRONTEND_ORIGIN=https://crav-3b509.web.app
-REDIS_URL=redis://localhost:6379 (optional)
-```
-
-**Frontend:**
-- Firebase config loaded from backend (`/api/config/firebase`)
-- No secrets needed in frontend code
-
----
-
-## 📊 Database Schema
-
-- **Users** (email, password, firebase_uid, photo_url, roles)
-- **Restaurants** (name, location, hours, owner)
-- **MenuItems** (name, price, description, category)
-- **Orders** (user, restaurant, items, total, payment_status)
-- **Payments** (razorpay_order_id, razorpay_payment_id, amount, status)
-- **Reviews** (rating, comment, user, restaurant)
-- **Coupons** (code, discount, expiry)
-
----
-
-## 🧪 Testing
-
-### Local Testing
-```bash
-# Test Firebase sign-in
-# 1. Visit http://localhost:5000/login
-# 2. Click "Sign in with Google"
-# 3. Complete OAuth flow
-
-# Test Razorpay (dev mode)
-# 1. Place order
-# 2. Mock payment (no real charge)
-# 3. Order marked as paid
-```
-
-### Syntax Validation
-```bash
-python -m py_compile app.py backend/routes.py backend/models.py backend/config.py
-# Result: ✅ PASS (0 errors)
-```
-
----
-
-## 📈 Performance
-
-- **Frontend Load:** < 3s (Firebase CDN)
-- **API Response:** < 500ms (Flask + PostgreSQL)
-- **Concurrent Users:** 200+ (Render standard tier)
-- **Database:** Connection pooling enabled
-- **Caching:** Redis support (configured)
-
----
-
-## 🔍 Monitoring & Logs
-
-**Backend Logs:**
-- Render Dashboard: https://dashboard.render.com
-- Log commands: SSH to server and check `/var/log/`
-
-**Frontend Logs:**
-- Browser DevTools (F12)
-- Firebase: `firebase hosting:log`
-
-**Database:**
-- pgAdmin or Render PostgreSQL dashboard
-- Check migrations: `python -m flask db current`
-
----
-
-## 🐛 Troubleshooting
-
-### "Firebase not configured"
-→ Verify `FIREBASE_FRONTEND_CONFIG_JSON` on backend
-
-### "Google sign-in popup blocked"
-→ Add domain to Firebase → Authentication → Authorized Domains
-
-### Database migration error
-→ Run: `python -m flask db upgrade`
-
-### CORS error
-→ Check `FRONTEND_ORIGIN` env var matches your domain
-
-See [`DEPLOYMENT_GUIDE.md`](./DEPLOYMENT_GUIDE.md) for more.
-
----
-
-## 📞 Support
-
-- **Deployment Help:** [`DEPLOYMENT_GUIDE.md`](./DEPLOYMENT_GUIDE.md)
-- **Step-by-Step Verification:** [`DEPLOYMENT_CHECKLIST.md`](./DEPLOYMENT_CHECKLIST.md)
-- **Code Quality Review:** [`OPTIMIZATION_REPORT.md`](./OPTIMIZATION_REPORT.md)
-- **Complete Overview:** [`FINAL_DELIVERY_SUMMARY.md`](./FINAL_DELIVERY_SUMMARY.md)
-
----
-
-## 📄 License
-
-This project is proprietary and confidential.
-
----
-
-## 🎉 Ready to Deploy?
-
-1. **Quick Start:** [`QUICK_START.md`](./QUICK_START.md) (< 1 hour)
-2. **Detailed Guide:** [`DEPLOYMENT_GUIDE.md`](./DEPLOYMENT_GUIDE.md)
-3. **Verify Everything:** [`DEPLOYMENT_CHECKLIST.md`](./DEPLOYMENT_CHECKLIST.md)
-
----
-
-**Firebase Project:** `crav-3b509`  
-**Status:** ✅ PRODUCTION READY  
-**Repository:** https://github.com/mounik0313n/cravt
+Initial upload by [bujji577001](https://github.com/bujji577001); most later work by
+[mounik0313n](https://github.com/mounik0313n).
